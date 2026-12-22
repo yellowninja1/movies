@@ -34,15 +34,23 @@
   a.more { background:#eceef2; color:#141418; }
   #trailer { box-sizing:border-box; width:calc(100% - 20px); max-width:420px; aspect-ratio:16/9; flex:none; margin-top:10px; border:0; border-radius:20px; background:#000; }
   body.intro main, body.intro #trailer { visibility:hidden; }
-  #badge { position:absolute; left:calc(50% - 65px); top:calc(50% - 39px); width:130px; height:78px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:#4cc9f0; opacity:0; font-family:"Arial Black",-apple-system,system-ui,sans-serif; font-size:22px; font-weight:900; white-space:nowrap; }
-  #badge i { width:52px; height:52px; border-radius:50%; background:radial-gradient(circle,#0b0d12 0 5px,currentColor 6px 11px,transparent 12px),conic-gradient(currentColor,#fff,currentColor 25%,currentColor 50%,#fff,currentColor 75%); }
+  #trailer { position:relative; overflow:hidden; }
+  #trailer iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; }
+  #shield { position:absolute; inset:0; width:100%; border:0; background:transparent; cursor:pointer; }
+  #sound { position:absolute; right:14px; bottom:14px; padding:12px 18px; border:0; border-radius:30px; background:#fff; color:#111; font-weight:700; pointer-events:none; }
+  #sound[hidden] { display:none; }
+  #start { position:absolute; bottom:12vh; left:0; right:0; text-align:center; color:#fff; font-size:18px; font-weight:600; display:none; }
+  body.waiting #start { display:block; }
+  body.waiting #case .lid, body.waiting #case .disc { animation-play-state:paused; }
+  #badge { --w:clamp(230px,32vw,380px); position:absolute; inset:0; margin:auto; width:var(--w); height:calc(var(--w) * .66); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#4cc9f0; opacity:0; font-family:"Arial Black",-apple-system,system-ui,sans-serif; font-size:calc(var(--w) * .16); line-height:1.1; font-weight:900; white-space:nowrap; }
+  #badge i { width:calc(var(--w) * .42); height:calc(var(--w) * .42); border-radius:50%; background:radial-gradient(circle,#0b0d12 0 9%,currentColor 10% 20%,transparent 21%),conic-gradient(currentColor,#fff,currentColor 25%,currentColor 50%,#fff,currentColor 75%); }
   #morph { position:fixed; display:none; }
   @media (min-width:768px) {
-    body { justify-content:center; }
+    body { height:100vh; height:100dvh; justify-content:flex-start; }
     #trailer, main { width:90vw; max-width:none; }
-    #trailer { aspect-ratio:auto; height:min(50.6vw,calc(100vh - 370px)); min-height:220px; }
-    main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:32px; align-items:start; position:relative; overflow:hidden; min-height:330px; padding-left:256px; }
-    .poster { position:absolute; left:0; top:0; bottom:0; width:232px; height:auto; border-radius:0; }
+    #trailer { flex:1 1 0; aspect-ratio:auto; min-height:260px; }
+    main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:32px; align-items:start; position:relative; overflow:hidden; flex:none; min-height:260px; padding-left:207px; }
+    .poster { position:absolute; left:0; top:0; bottom:0; width:183px; height:auto; border-radius:0; }
     header { grid-area:1 / 1; }
     .details { grid-area:2 / 1; }
     h2 { grid-area:1 / 2; align-self:start; margin:0; }
@@ -54,7 +62,7 @@
   @media (prefers-reduced-motion: reduce) { #case { display:none; } #wash.go { transition:none; } }
 </style>
 </head>
-<body class="intro">
+<body class="intro waiting">
 <div id="case" aria-hidden="true">
   <div class="box">
     <div class="tray"><div class="disc"></div></div>
@@ -62,9 +70,14 @@
   </div>
   <div id="badge"><i></i>McThomas</div>
   <div id="morph"></div>
+  <div id="start">Tap to open</div>
 </div>
 <div id="wash" aria-hidden="true"></div>
-<iframe id="trailer" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<div id="trailer">
+  <div id="player"></div>
+  <button id="shield" type="button" aria-label="Play or pause the trailer"></button>
+  <span id="sound" hidden>Tap for sound</span>
+</div>
 <main>
   <header>
     <div class="poster" id="poster"></div>
@@ -133,15 +146,51 @@ if (!movie) {
   el("links").append(more);
 }
 
-// Opening: case opens, becomes a badge, bounces off three corners, then grows into the card.
+// Trailer: YouTube's player with its control bar switched off.
+let player;
+let ready = false;
+function playTrailer() {
+  if (!ready) return;
+  player.unMute();
+  player.setVolume(100);
+  player.playVideo();
+  // If the browser blocks sound, play muted and offer a tap for sound.
+  setTimeout(() => {
+    if (![1, 3].includes(player.getPlayerState())) {
+      player.mute();
+      player.playVideo();
+      el("sound").hidden = false;
+    }
+  }, 1500);
+}
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("player", {
+    videoId: movie.trailer,
+    playerVars: { controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, loop: 1, playlist: movie.trailer },
+    events: { onReady: () => { ready = true; if (finished) playTrailer(); } }
+  });
+};
+if (movie) {
+  const api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  document.head.append(api);
+}
+el("shield").onclick = () => {
+  if (!ready) return;
+  if (player.isMuted()) { player.unMute(); el("sound").hidden = true; player.playVideo(); }
+  else if (player.getPlayerState() === 1) player.pauseVideo();
+  else player.playVideo();
+};
+
+// Opening: case opens, becomes a badge, bounces off two corners, then grows into the card.
 let finished = false;
 function finish() {
   if (finished) return;
   finished = true;
+  document.body.classList.remove("waiting");
   document.body.classList.remove("intro");
   el("case").style.display = "none";
-  // Muted so the browser will let the trailer start by itself.
-  if (movie) el("trailer").src = `https://www.youtube.com/embed/${movie.trailer}?autoplay=1&mute=1&playsinline=1&rel=0`;
+  playTrailer();
 }
 
 async function intro() {
@@ -150,18 +199,18 @@ async function intro() {
   const box = document.querySelector("#case .box");
   const badge = el("badge");
 
-  await wait(1600);
-  run(box, [{ transform: "none", opacity: 1 }, { transform: "scale(.2) rotate(360deg)", opacity: 0 }], { duration: 450, easing: "ease-in" });
-  await run(badge, [{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 250 });
+  await wait(1800);
+  run(box, [{ transform: "none", opacity: 1 }, { transform: "scale(.2) rotate(360deg)", opacity: 0 }], { duration: 700, easing: "ease-in" });
+  await run(badge, [{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: 300 });
 
-  const x = el("case").clientWidth / 2 - 65;
-  const y = el("case").clientHeight / 2 - 39;
+  const x = (el("case").clientWidth - badge.offsetWidth) / 2;
+  const y = (el("case").clientHeight - badge.offsetHeight) / 2;
   let from = "translate(0px, 0px)";
-  const stops = [[x, -y, "#f72585"], [x, y, "#ffd60a"], [-x, y, "#80ed99"], [0, 0, "#ffffff"]];
+  const stops = [[x, -y, "#f72585"], [x, y, "#ffd60a"], [0, 0, "#ffffff"]];
   for (const [left, top, colour] of stops) {
     if (finished) return;
     const to = `translate(${left}px, ${top}px)`;
-    await run(badge, [{ transform: from, opacity: 1 }, { transform: to, opacity: 1 }], { duration: 550, easing: "linear" });
+    await run(badge, [{ transform: from, opacity: 1 }, { transform: to, opacity: 1 }], { duration: 1500, easing: "linear" });
     badge.style.color = colour;
     from = to;
   }
@@ -173,15 +222,18 @@ async function intro() {
   const shape = (r, radius) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", borderRadius: radius });
   badge.style.visibility = "hidden";
   morph.style.display = "block";
-  await run(morph, [{ ...shape(start, "40px"), background: "#4cc9f0" }, { ...shape(end, "32px"), background: "#fff" }], { duration: 550, easing: "cubic-bezier(.3,.9,.3,1)" });
+  await run(morph, [{ ...shape(start, "40px"), background: "#4cc9f0" }, { ...shape(end, "32px"), background: "#fff" }], { duration: 800, easing: "cubic-bezier(.3,.9,.3,1)" });
   finish();
 }
 
-// Tap anywhere to skip.
-el("case").onclick = finish;
+// First tap opens the case (and lets the trailer have sound). A second tap skips.
+el("case").onclick = () => {
+  if (!document.body.classList.contains("waiting")) return finish();
+  document.body.classList.remove("waiting");
+  intro();
+};
 if (!movie) { el("trailer").remove(); finish(); }
 else if (matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
-else intro();
 
 // A button's colour spreads from where you tapped, then the link opens.
 const wash = el("wash");
